@@ -74,6 +74,17 @@ GNN_TYPES = (
     # needs, so without the skip the baseline is handicapped.  Included so the comparison
     # against a *reasonable* convolutional design is fair.
     "cnn_res",
+    # Independent per-(layer, channel) sigmoid gates:  e_c = sum_k sigmoid(theta[k,c]) * E_k,c
+    #
+    # Why this exists: "chanmix_lightgcn" mixes with softmax over layers, so its weights must
+    # sum to one -- it can make a channel *less* smoothed but can never switch smoothing off,
+    # which is what prev_volume needs.  Measured after tuning: chanmix moved prev_volume's E0
+    # share only 0.333 -> 0.563 (max|logit| = 0.51), whereas the hard-coded "sp_lightgcn"
+    # needs 1.00 (logit gap ~3).  Independent gates can reach the boundary.
+    #
+    # Initialised at theta = logit(1/L) so sigmoid(theta) = 1/L, i.e. bit-identical to the
+    # frozen uniform recipe at init.
+    "gate_lightgcn",
 )
 
 
@@ -246,6 +257,16 @@ class GCNMLP(nn.Module):
                 torch.zeros(spec.lightgcn_layers, spec.in_features)
             )
             mlp_in = spec.in_features
+        elif spec.gnn_type == "gate_lightgcn":
+            self.prop = LightGCNProp()
+            # theta = logit(1/L)  =>  sigmoid(theta) = 1/L  => uniform mixing at init.
+            # Independent sigmoids (no sum-to-one constraint) so a channel can be switched
+            # off completely, which softmax cannot express.
+            p0 = torch.full(
+                (spec.lightgcn_layers, spec.in_features), 1.0 / spec.lightgcn_layers
+            )
+            self.gate_logits = nn.Parameter(torch.log(p0 / (1.0 - p0)))
+            mlp_in = spec.in_features
         elif spec.gnn_type in ("cnn", "cnn_res"):
             self.prop = None
             self.cnn = nn.Sequential(
@@ -375,6 +396,15 @@ class GCNMLP(nn.Module):
             stacked = torch.stack(embeddings, dim=0)          # (L, N, F)
             w = torch.softmax(self.chan_logits, dim=0)        # (L, F)
             return (w.unsqueeze(1) * stacked).sum(dim=0)      # (N, F)
+        if self.spec.gnn_type == "gate_lightgcn":
+            embeddings = [x]
+            h = x
+            for _ in range(self.spec.lightgcn_layers - 1):
+                h = self.prop(h, self.adj_norm)
+                embeddings.append(h)
+            stacked = torch.stack(embeddings, dim=0)          # (L, N, F)
+            g = torch.sigmoid(self.gate_logits)               # (L, F), independent
+            return (g.unsqueeze(1) * stacked).sum(dim=0)      # (N, F)
         n_static = self.spec.n_static_channels
         if self.spec.gnn_type in ("sp_lightgcn", "sp_lightgcn_learn", "sp_lightgcn_concat",
                                   "prop_plus_neighbour"):

@@ -71,7 +71,7 @@ def add_common_args(p: argparse.ArgumentParser) -> None:
                         "8-seed ablation showed is what makes propagation help instead of hurt")
     g.add_argument("--cnn-channels", type=int, default=8,
                    help="channel width of the learnable conv stack (--gnn-type cnn). "
-                        "8 keeps the total parameter count within ~15% of the graph models")
+                        "8 keeps the total parameter count within ~15%% of the graph models")
 
     g = p.add_argument_group("training")
     g.add_argument("--epochs", type=int, default=150)
