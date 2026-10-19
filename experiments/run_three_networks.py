@@ -41,6 +41,11 @@ MODELS_B = ["mlp", "lightgcn", "chanmix_lightgcn", "cnn"]
 LRS_B = ["3e-4", "1e-3", "3e-3"]
 SEEDS_B = [42, 43]
 
+# Stage C: every model at its own best learning rate (stage B found 3e-3 for all),
+# 6 seeds, so the final comparison is not confounded by unequal tuning.
+MODELS_C = ["mlp", "lightgcn", "sp_lightgcn", "chanmix_lightgcn", "cnn", "cnn_res"]
+LR_C = "3e-3"
+
 BASE_ARGS = dict(
     city="LOA",
     epochs=25,
@@ -143,6 +148,18 @@ def stage_b() -> None:
     print("stage B done", flush=True)
 
 
+def stage_c() -> None:
+    total = len(MODELS_C) * len(SEEDS_A)
+    n = 0
+    for model in MODELS_C:
+        for seed in SEEDS_A:
+            n += 1
+            rn = f"tuned_{model}_s{seed}"
+            print(f"[{n}/{total}] {rn}", flush=True)
+            append(run_one(model, seed, LR_C, rn))
+    print("stage C done", flush=True)
+
+
 # ----------------------------------------------------------------------------- report
 def mean_std(xs):
     n = len(xs)
@@ -231,11 +248,13 @@ def report() -> None:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--stage", choices=["a", "b", "report", "all"], default="report")
+    ap.add_argument("--stage", choices=["a", "b", "c", "report", "all"], default="report")
     a = ap.parse_args()
     if a.stage in ("a", "all"):
         stage_a()
     if a.stage in ("b", "all"):
         stage_b()
+    if a.stage in ("c", "all"):
+        stage_c()
     if a.stage in ("report", "all"):
         report()

@@ -69,6 +69,11 @@ GNN_TYPES = (
     # support; every kernel entry is trainable, so this is the strict superset of the
     # fixed kernel (the hypothesis we are testing).
     "cnn",
+    # Same conv stack plus an input skip (``y = x + cnn(x)``).  A plain CNN cannot pass a
+    # channel through unsmoothed, which is exactly what the ablation says prev_volume
+    # needs, so without the skip the baseline is handicapped.  Included so the comparison
+    # against a *reasonable* convolutional design is fair.
+    "cnn_res",
 )
 
 
@@ -241,7 +246,7 @@ class GCNMLP(nn.Module):
                 torch.zeros(spec.lightgcn_layers, spec.in_features)
             )
             mlp_in = spec.in_features
-        elif spec.gnn_type == "cnn":
+        elif spec.gnn_type in ("cnn", "cnn_res"):
             self.prop = None
             self.cnn = nn.Sequential(
                 nn.Conv2d(spec.in_features, spec.cnn_channels, 3, padding=1),
@@ -433,8 +438,8 @@ class GCNMLP(nn.Module):
         if n_cells != self.n_cells:
             raise ValueError(f"expected {self.n_cells} cells, got {n_cells}")
 
-        if self.spec.gnn_type == "cnn":
-            out = self._forward_cnn(x)
+        if self.spec.gnn_type in ("cnn", "cnn_res"):
+            out = self._forward_cnn(x, residual=(self.spec.gnn_type == "cnn_res"))
             return out.squeeze(0) if squeeze else out
 
         # Separate graphs per sample: propagate each and restack.  (H, N, F) -> H * (N, mlp_in)
@@ -442,7 +447,7 @@ class GCNMLP(nn.Module):
         out = self.mlp(out).squeeze(-1)  # (H, N)
         return out.squeeze(0) if squeeze else out
 
-    def _forward_cnn(self, x: torch.Tensor) -> torch.Tensor:
+    def _forward_cnn(self, x: torch.Tensor, residual: bool = False) -> torch.Tensor:
         """(H, N, F) -> (H, N): pure convolutional spatial operator + the shared MLP head.
 
         Node index is ``row * grid_size + col``, so the flat axis reshapes to (g, g)
@@ -455,6 +460,8 @@ class GCNMLP(nn.Module):
         h = x.reshape(-1, g, g, f).permute(0, 3, 1, 2)          # (H, F, g, g)
         h = self.cnn(h)                                          # (H, F, g, g)
         h = h.reshape(x.size(0), f, g * g).permute(0, 2, 1)      # (H, N, F)
+        if residual:
+            h = h + x                                            # skip the operator entirely
         return self.mlp(h).squeeze(-1)                           # (H, N)
 
     # ----------------------------------------------------------------------------------

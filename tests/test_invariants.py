@@ -240,8 +240,13 @@ def test_atomic_cache_write_produces_a_readable_file():
         _atomic_savez(target, poi=np.arange(5.0), grid=np.ones((3, 3)))
         assert target.exists() and target.stat().st_size > 0, "cache file is empty"
         loaded = np.load(target)
-        assert set(loaded.files) == {"poi", "grid"}
-        assert np.allclose(loaded["poi"], np.arange(5.0))
+        try:
+            assert set(loaded.files) == {"poi", "grid"}
+            assert np.allclose(loaded["poi"], np.arange(5.0))
+        finally:
+            # Windows refuses to remove a file that is still open, so the
+            # TemporaryDirectory cleanup below would raise WinError 32.
+            loaded.close()
         # no temp files may survive
         assert [p.name for p in Path(d).iterdir()] == [target.name]
 
