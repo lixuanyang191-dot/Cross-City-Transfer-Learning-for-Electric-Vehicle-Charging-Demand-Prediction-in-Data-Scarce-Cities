@@ -173,6 +173,8 @@ class Config:
     n_static_channels: int = 6
     # make the LightGCN per-layer mixing trainable (softmax, init at uniform 1/K)
     learn_layer_weights: bool = False
+    # channel width of the learnable 3x3 conv stack (used by gnn_type == "cnn")
+    cnn_channels: int = 8
     # run
     seed: int = 42
     determinism_threads: int = 1
@@ -193,6 +195,7 @@ class Config:
             lightgcn_layers=self.lightgcn_layers,
             n_static_channels=self.n_static_channels,
             learn_layer_weights=self.learn_layer_weights,
+            cnn_channels=self.cnn_channels,
         )
 
     # Fields that only decide *where/under what label* a run is stored, not what it

@@ -50,6 +50,25 @@ GNN_TYPES = (
     "sp_lightgcn_temporal",  # (a) plus a temporal skip: the head also sees the
                              # demand CHANGE, so the strongest signal reaches it at
                              # full resolution instead of only graph-averaged
+    # ---------------------------------------------------------------------------------
+    # Three-network comparison: how much of the spatial operator should be *learned*?
+    #   fixed kernel  -> "lightgcn"          0 params in the operator
+    #   light modulation -> "chanmix_lightgcn" L*F = 21 params in the operator
+    #   fully learned -> "cnn"               every kernel weight learned
+    # All three keep the SAME 9345-parameter MLP head, so the comparison isolates the
+    # spatial operator instead of confounding it with head capacity.
+    # ---------------------------------------------------------------------------------
+    # Per-(layer, channel) mixing weights: w = softmax_over_layers(logits), shape (L, F).
+    # Initialised at all-zeros => softmax = uniform 1/L => bit-identical to the frozen
+    # "lightgcn" recipe at init, so any measured difference is attributable to learning
+    # the mixing, not to a different starting point.  Lets the model discover on its own
+    # that prev_volume should bypass the graph (what "sp_lightgcn" hard-codes).
+    "chanmix_lightgcn",
+    # Learnable 3x3 conv stack on the 15x15 grid, projected back to F channels and fed to
+    # the same MLP head.  Two 3x3 layers => 5x5 receptive field, matching the LightGCN
+    # support; every kernel entry is trainable, so this is the strict superset of the
+    # fixed kernel (the hypothesis we are testing).
+    "cnn",
 )
 
 
@@ -177,6 +196,8 @@ class ModelSpec:
     # exactly -- a measured gain is then attributable to the mixing itself rather
     # than to the extra capacity.
     learn_layer_weights: bool = False
+    # channel width of the learnable conv stack (gnn_type == "cnn")
+    cnn_channels: int = 8
 
 
 class GCNMLP(nn.Module):
@@ -213,6 +234,25 @@ class GCNMLP(nn.Module):
                 self.learn_layer_weights = True
             else:
                 self.register_buffer("layer_weights", w0)
+        elif spec.gnn_type == "chanmix_lightgcn":
+            self.prop = LightGCNProp()
+            # (L, F) mixing logits; softmax is taken over L independently per channel.
+            self.chan_logits = nn.Parameter(
+                torch.zeros(spec.lightgcn_layers, spec.in_features)
+            )
+            mlp_in = spec.in_features
+        elif spec.gnn_type == "cnn":
+            self.prop = None
+            self.cnn = nn.Sequential(
+                nn.Conv2d(spec.in_features, spec.cnn_channels, 3, padding=1),
+                nn.ReLU(),
+                nn.Dropout(spec.dropout),
+                nn.Conv2d(spec.cnn_channels, spec.cnn_channels, 3, padding=1),
+                nn.ReLU(),
+                nn.Dropout(spec.dropout),
+                nn.Conv2d(spec.cnn_channels, spec.in_features, 1),
+            )
+            mlp_in = spec.in_features
         elif spec.gnn_type == "gcn_res":
             self.prop = nn.ModuleList(
                 [
@@ -310,12 +350,26 @@ class GCNMLP(nn.Module):
                 nn.init.xavier_uniform_(module.weight)
                 if module.bias is not None:
                     nn.init.zeros_(module.bias)
+            elif isinstance(module, nn.Conv2d):
+                nn.init.xavier_uniform_(module.weight)
+                if module.bias is not None:
+                    nn.init.zeros_(module.bias)
 
     # ----------------------------------------------------------------------------------
     def _propagate(self, x: torch.Tensor) -> torch.Tensor:
         """x: (N, F) -> (N, mlp_in) using only *this* sample's graph."""
         if self.spec.gnn_type == "mlp":
             return x
+        if self.spec.gnn_type == "chanmix_lightgcn":
+            # Same propagation as "lightgcn"; only the mixing is per-channel and learned.
+            embeddings = [x]
+            h = x
+            for _ in range(self.spec.lightgcn_layers - 1):
+                h = self.prop(h, self.adj_norm)
+                embeddings.append(h)
+            stacked = torch.stack(embeddings, dim=0)          # (L, N, F)
+            w = torch.softmax(self.chan_logits, dim=0)        # (L, F)
+            return (w.unsqueeze(1) * stacked).sum(dim=0)      # (N, F)
         n_static = self.spec.n_static_channels
         if self.spec.gnn_type in ("sp_lightgcn", "sp_lightgcn_learn", "sp_lightgcn_concat",
                                   "prop_plus_neighbour"):
@@ -379,10 +433,29 @@ class GCNMLP(nn.Module):
         if n_cells != self.n_cells:
             raise ValueError(f"expected {self.n_cells} cells, got {n_cells}")
 
+        if self.spec.gnn_type == "cnn":
+            out = self._forward_cnn(x)
+            return out.squeeze(0) if squeeze else out
+
         # Separate graphs per sample: propagate each and restack.  (H, N, F) -> H * (N, mlp_in)
         out = torch.stack([self._propagate(x[b]) for b in range(batch)], dim=0)
         out = self.mlp(out).squeeze(-1)  # (H, N)
         return out.squeeze(0) if squeeze else out
+
+    def _forward_cnn(self, x: torch.Tensor) -> torch.Tensor:
+        """(H, N, F) -> (H, N): pure convolutional spatial operator + the shared MLP head.
+
+        Node index is ``row * grid_size + col``, so the flat axis reshapes to (g, g)
+        without reordering.  The last 1x1 conv projects back to F channels, which keeps
+        the head identical to the graph models and makes this a *spatial-operator-only*
+        ablation.
+        """
+        g = self.grid_size
+        f = x.size(-1)
+        h = x.reshape(-1, g, g, f).permute(0, 3, 1, 2)          # (H, F, g, g)
+        h = self.cnn(h)                                          # (H, F, g, g)
+        h = h.reshape(x.size(0), f, g * g).permute(0, 2, 1)      # (H, N, F)
+        return self.mlp(h).squeeze(-1)                           # (H, N)
 
     # ----------------------------------------------------------------------------------
     @torch.no_grad()

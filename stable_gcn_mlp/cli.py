@@ -69,6 +69,9 @@ def add_common_args(p: argparse.ArgumentParser) -> None:
                    help="how many leading channels go through the graph; the rest bypass it. "
                         "6 keeps prev_volume (the only dynamic channel) direct, which the "
                         "8-seed ablation showed is what makes propagation help instead of hurt")
+    g.add_argument("--cnn-channels", type=int, default=8,
+                   help="channel width of the learnable conv stack (--gnn-type cnn). "
+                        "8 keeps the total parameter count within ~15% of the graph models")
 
     g = p.add_argument_group("training")
     g.add_argument("--epochs", type=int, default=150)
@@ -160,6 +163,7 @@ def config_from_args(args: argparse.Namespace) -> Config:
         lightgcn_layers=args.lightgcn_layers,
         n_static_channels=args.n_static_channels,
             learn_layer_weights=args.learn_layer_weights,
+        cnn_channels=args.cnn_channels,
         seed=args.seed,
         determinism_threads=args.threads,
         strict_determinism=not args.no_strict_determinism,
