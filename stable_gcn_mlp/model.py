@@ -85,6 +85,14 @@ GNN_TYPES = (
     # Initialised at theta = logit(1/L) so sigmoid(theta) = 1/L, i.e. bit-identical to the
     # frozen uniform recipe at init.
     "gate_lightgcn",
+    # Hard-coded operator, NO learnable parameters at all:
+    #   * channel split identical to "sp_lightgcn" (static channels go through the graph,
+    #     prev_volume bypasses it),
+    #   * but the layer mixing follows the 1/d decay of the mechanism model instead of
+    #     uniform 1/3 (uniform corresponds to t = w1/(w1+w2) = 0.5, whose radial decay is
+    #     2.5-3.5x steeper than 1/d).  Weights live in a buffer, so n_parameters is
+    #     identical to the fixed LightGCN.
+    "phys_lightgcn",
 )
 
 
@@ -214,6 +222,11 @@ class ModelSpec:
     learn_layer_weights: bool = False
     # channel width of the learnable conv stack (gnn_type == "cnn")
     cnn_channels: int = 8
+    # phys_lightgcn: t = w1/(w1+w2) controls the radial decay shape (1/d best fit ~0.1),
+    # phys_keep = w0 is the raw-term share for the smoothed channels (1/3 keeps the same
+    # overall smoothing strength as the uniform recipe).
+    phys_t: float = 0.1
+    phys_keep: float = 1.0 / 3.0
 
 
 class GCNMLP(nn.Module):
@@ -278,6 +291,26 @@ class GCNMLP(nn.Module):
                 nn.Dropout(spec.dropout),
                 nn.Conv2d(spec.cnn_channels, spec.in_features, 1),
             )
+            mlp_in = spec.in_features
+        elif spec.gnn_type == "phys_lightgcn":
+            self.prop = LightGCNProp()
+            L = spec.lightgcn_layers
+            F = spec.in_features
+            n_static = spec.n_static_channels
+            w = torch.zeros(L, F)
+            keep = float(spec.phys_keep)
+            t = float(spec.phys_t)
+            rest = 1.0 - keep
+            # 平滑通道：w0 = keep，剩下 rest 按 t : (1-t) 分给 E1 / E2
+            w[0, :n_static] = keep
+            if L >= 2:
+                w[1, :n_static] = rest * t
+            if L >= 3:
+                w[2, :n_static] = rest * (1.0 - t)
+            # 直通通道：完全不平滑
+            w[0, n_static:] = 1.0
+            # 不可学：注册为 buffer
+            self.register_buffer("phys_weights", w, persistent=True)
             mlp_in = spec.in_features
         elif spec.gnn_type == "gcn_res":
             self.prop = nn.ModuleList(
@@ -396,6 +429,14 @@ class GCNMLP(nn.Module):
             stacked = torch.stack(embeddings, dim=0)          # (L, N, F)
             w = torch.softmax(self.chan_logits, dim=0)        # (L, F)
             return (w.unsqueeze(1) * stacked).sum(dim=0)      # (N, F)
+        if self.spec.gnn_type == "phys_lightgcn":
+            embeddings = [x]
+            h = x
+            for _ in range(self.spec.lightgcn_layers - 1):
+                h = self.prop(h, self.adj_norm)
+                embeddings.append(h)
+            stacked = torch.stack(embeddings, dim=0)          # (L, N, F)
+            return (self.phys_weights.unsqueeze(1) * stacked).sum(dim=0)   # (N, F)
         if self.spec.gnn_type == "gate_lightgcn":
             embeddings = [x]
             h = x

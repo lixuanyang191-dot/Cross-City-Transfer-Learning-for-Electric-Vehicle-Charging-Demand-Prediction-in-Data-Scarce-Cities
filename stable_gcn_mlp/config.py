@@ -175,6 +175,9 @@ class Config:
     learn_layer_weights: bool = False
     # channel width of the learnable 3x3 conv stack (used by gnn_type == "cnn")
     cnn_channels: int = 8
+    # phys_lightgcn: radial decay shape (t = w1/(w1+w2)) and raw-term share
+    phys_t: float = 0.1
+    phys_keep: float = 1.0 / 3.0
     # run
     seed: int = 42
     determinism_threads: int = 1
@@ -196,6 +199,8 @@ class Config:
             n_static_channels=self.n_static_channels,
             learn_layer_weights=self.learn_layer_weights,
             cnn_channels=self.cnn_channels,
+            phys_t=self.phys_t,
+            phys_keep=self.phys_keep,
         )
 
     # Fields that only decide *where/under what label* a run is stored, not what it

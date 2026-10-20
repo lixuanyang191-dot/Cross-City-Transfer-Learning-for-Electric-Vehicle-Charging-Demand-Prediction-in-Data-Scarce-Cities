@@ -69,6 +69,11 @@ def add_common_args(p: argparse.ArgumentParser) -> None:
                    help="how many leading channels go through the graph; the rest bypass it. "
                         "6 keeps prev_volume (the only dynamic channel) direct, which the "
                         "8-seed ablation showed is what makes propagation help instead of hurt")
+    g.add_argument("--phys-t", type=float, default=0.1,
+                   help="phys_lightgcn: t = w1/(w1+w2), controls the radial decay shape. "
+                        "Uniform 1/3 mixing is t=0.5; the 1/d best fit is ~0.1")
+    g.add_argument("--phys-keep", type=float, default=1.0 / 3.0,
+                   help="phys_lightgcn: w0 share for the smoothed channels (raw term)")
     g.add_argument("--cnn-channels", type=int, default=8,
                    help="channel width of the learnable conv stack (--gnn-type cnn). "
                         "8 keeps the total parameter count within ~15%% of the graph models")
@@ -164,6 +169,8 @@ def config_from_args(args: argparse.Namespace) -> Config:
         n_static_channels=args.n_static_channels,
             learn_layer_weights=args.learn_layer_weights,
         cnn_channels=args.cnn_channels,
+        phys_t=args.phys_t,
+        phys_keep=args.phys_keep,
         seed=args.seed,
         determinism_threads=args.threads,
         strict_determinism=not args.no_strict_determinism,
