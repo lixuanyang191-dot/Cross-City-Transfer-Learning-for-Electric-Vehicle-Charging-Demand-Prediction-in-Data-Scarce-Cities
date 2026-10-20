@@ -39,6 +39,15 @@ class DataConfig:
     include_delta_channel: bool = False
     # control: append a duplicate of prev_volume (same width, no new information)
     include_duplicate_channel: bool = False
+    # drop the dynamic channel (prev_volume).  It is the only time-varying input and the
+    # strongest predictor, so keeping it makes the task persistence-dominated and leaves
+    # nothing for a spatial operator to do.  Dropping it alone makes the model output a
+    # per-cell constant, hence the calendar flag below.
+    drop_prev_volume: bool = False
+    # append hour_of_day/24 as a channel.  Records are contiguous hourly and index 0 is
+    # 00:00, so ``h % 24`` is the hour of day.  Turns the task into
+    # demand(cell, hour) = f(static(cell), hour) -- learnable AND genuinely spatial.
+    calendar_features: bool = False
     # per-city path overrides (None -> resolve from data_root / city dir)
     poi_path: Optional[Path] = None
     road_path: Optional[Path] = None
@@ -189,8 +198,10 @@ class Config:
     def model_spec(self) -> ModelSpec:
         return ModelSpec(
             grid_size=self.data.grid_size,
-            in_features=7 + (1 if self.data.include_delta_channel else 0)
-            + (1 if self.data.include_duplicate_channel else 0),
+            in_features=(6 if self.data.drop_prev_volume else 7)
+            + (1 if self.data.include_delta_channel else 0)
+            + (1 if self.data.include_duplicate_channel else 0)
+            + (1 if self.data.calendar_features else 0),
             gnn_type=self.gnn_type,
             gcn_hidden_dim=self.gcn_hidden_dim,
             mlp_hidden_dims=tuple(self.mlp_hidden_dims),

@@ -48,6 +48,13 @@ def add_common_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--skip-road-density", action="store_true", default=False)
     g.add_argument("--skip-pop-density", action="store_true", default=False)
     g.add_argument("--max-hours", type=int, default=400, help="cap hours used per city (0 = all)")
+    g.add_argument("--drop-prev-volume", action="store_true", default=False,
+                   help="drop the dynamic prev_volume channel. It is the only time-varying "
+                        "input and the strongest predictor; removing it is what makes a "
+                        "spatial operator potentially useful")
+    g.add_argument("--calendar-features", action="store_true", default=False,
+                   help="append hour_of_day/24 as a channel. Pair with --drop-prev-volume "
+                        "so the task stays learnable: demand(cell, hour) = f(static, hour)")
     g.add_argument("--road-path", type=Path, default=None)
     g.add_argument("--poi-path", type=Path, default=None)
     g.add_argument("--population-path", type=Path, default=None)
@@ -129,6 +136,8 @@ def config_from_args(args: argparse.Namespace) -> Config:
             skip_road_density=args.skip_road_density,
             skip_pop_density=args.skip_pop_density,
             max_hours=max_hours,
+        drop_prev_volume=args.drop_prev_volume,
+        calendar_features=args.calendar_features,
             include_delta_channel=args.include_delta_channel,
             include_duplicate_channel=args.include_duplicate_channel,
             poi_path=args.poi_path,

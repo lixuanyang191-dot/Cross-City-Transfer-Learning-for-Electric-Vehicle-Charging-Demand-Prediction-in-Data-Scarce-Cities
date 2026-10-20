@@ -449,7 +449,14 @@ def build_feature_stack(city: CityData, cfg: DataConfig, history: Optional[np.nd
     if city.n_hours > 1:
         prev[1:] = city.volume_grid[:-1]
 
-    out = np.concatenate([static_b, prev[:, :, None]], axis=2)
+    if cfg.drop_prev_volume:
+        out = static_b.copy()
+    else:
+        out = np.concatenate([static_b, prev[:, :, None]], axis=2)
+    if cfg.calendar_features:
+        # 记录是按小时连续的，索引 0 为当日 00:00，故 h % 24 即小时
+        hod = ((np.arange(city.n_hours) % 24).astype(np.float32) / 24.0)
+        out = np.concatenate([out, np.broadcast_to(hod[:, None, None], (city.n_hours, n, 1))], axis=2)
     if cfg.include_delta_channel:
         delta = np.zeros((city.n_hours, n), dtype=np.float32)
         if city.n_hours > 1:

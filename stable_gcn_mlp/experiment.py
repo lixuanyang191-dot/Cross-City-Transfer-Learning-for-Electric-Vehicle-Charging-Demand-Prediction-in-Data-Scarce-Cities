@@ -439,11 +439,13 @@ def run_transfer(
         # label-free and leak-free even though it is no longer strictly "source only".
         pre_test = dst_test_w.features[: dst_test_w.start].reshape(-1, dst_test_w.features.shape[-1])
         po_feat_scaler = Standardizer.fit(pre_test) if cfg.norm.feature_standardize else None
-        print(f"[{run_name}] zero-shot features standardised with the TARGET city's own "
-              f"statistics (fitted on {pre_test.shape[0] // dst.n_cells} pre-test hours, "
-              f"inputs only); prev_volume z_mean="
-              f"{float(((raw_test_features[..., 6] - po_feat_scaler.mean[6]) / po_feat_scaler.std[6]).mean()):.2f}",
-              flush=True)
+        msg = (f"[{run_name}] zero-shot features standardised with the TARGET city's own "
+               f"statistics (fitted on {pre_test.shape[0] // dst.n_cells} pre-test hours, "
+               f"inputs only)")
+        if raw_test_features.shape[-1] > 6:   # prev_volume channel present
+            z_pv = ((raw_test_features[..., 6] - po_feat_scaler.mean[6]) / po_feat_scaler.std[6])
+            msg += f"; prev_volume z_mean={float(z_pv.mean()):.2f}"
+        print(msg, flush=True)
     else:
         po_feat_scaler = src_pack.feature
         if po_feat_scaler is None and src_pack.per_city:

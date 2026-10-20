@@ -102,8 +102,12 @@ def feature_saturation_report(
     if not clip_z or clip_z <= 0:
         return {}
     arr = np.asarray(x)
-    labels = list(names) if names else [f"ch{i}" for i in range(arr.shape[-1])]
-    return {labels[i]: clipping_saturation_fraction(arr[..., i], clip_z) for i in range(len(labels))}
+    n = int(arr.shape[-1])
+    labels = list(names) if names else []
+    if len(labels) < n:                      # e.g. an extra calendar channel
+        labels = labels + [f"ch{i}" for i in range(len(labels), n)]
+    labels = labels[:n]                      # e.g. prev_volume dropped
+    return {labels[i]: clipping_saturation_fraction(arr[..., i], clip_z) for i in range(n)}
 
 
 @dataclass
