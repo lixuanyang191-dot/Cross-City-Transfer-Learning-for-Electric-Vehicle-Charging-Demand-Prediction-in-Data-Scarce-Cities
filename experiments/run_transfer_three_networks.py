@@ -127,9 +127,9 @@ def report() -> None:
                 vals.append(m["r2_all"])
                 if m.get("mae_all") is not None:
                     maes.append(m["mae_all"])
-                rho = m.get("shape_quality")
+                rho = m.get("shape_quality_all")
                 if rho is None:
-                    rho = m.get("rho2")
+                    rho = m.get("shape_quality") or m.get("rho2")
                 if rho is not None:
                     rhos.append(rho)
             if not vals:
