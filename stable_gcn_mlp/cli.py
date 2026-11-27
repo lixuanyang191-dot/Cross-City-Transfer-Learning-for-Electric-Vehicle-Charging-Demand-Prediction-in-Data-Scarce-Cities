@@ -76,6 +76,9 @@ def add_common_args(p: argparse.ArgumentParser) -> None:
                    help="how many leading channels go through the graph; the rest bypass it. "
                         "6 keeps prev_volume (the only dynamic channel) direct, which the "
                         "8-seed ablation showed is what makes propagation help instead of hurt")
+    g.add_argument("--adjacency-npz", type=str, default="",
+                   help="path to an (N,N) weighted adjacency (.npz, key 'adj'). "
+                        "Empty = default uniform 4-neighbour grid")
     g.add_argument("--phys-t", type=float, default=0.1,
                    help="phys_lightgcn: t = w1/(w1+w2), controls the radial decay shape. "
                         "Uniform 1/3 mixing is t=0.5; the 1/d best fit is ~0.1")
@@ -180,6 +183,7 @@ def config_from_args(args: argparse.Namespace) -> Config:
         cnn_channels=args.cnn_channels,
         phys_t=args.phys_t,
         phys_keep=args.phys_keep,
+        adj_npz=args.adjacency_npz,
         seed=args.seed,
         determinism_threads=args.threads,
         strict_determinism=not args.no_strict_determinism,

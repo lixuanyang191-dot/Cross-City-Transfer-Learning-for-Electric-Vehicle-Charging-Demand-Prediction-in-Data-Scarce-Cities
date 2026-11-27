@@ -222,6 +222,10 @@ class ModelSpec:
     learn_layer_weights: bool = False
     # channel width of the learnable conv stack (gnn_type == "cnn")
     cnn_channels: int = 8
+    # Path to an (N,N) weighted adjacency (.npz with key 'adj').  Empty = the default
+    # uniform 4-neighbour grid.  Everything downstream (normalisation, neighbour means)
+    # is identical, so a difference between two runs isolates the adjacency itself.
+    adj_npz: str = ""
     # phys_lightgcn: t = w1/(w1+w2) controls the radial decay shape (1/d best fit ~0.1),
     # phys_keep = w0 is the raw-term share for the smoothed channels (1/3 keeps the same
     # overall smoothing strength as the uniform recipe).
@@ -245,7 +249,15 @@ class GCNMLP(nn.Module):
         self.grid_size = spec.grid_size
         self.n_cells = spec.grid_size * spec.grid_size
 
-        adj = build_grid_adjacency(spec.grid_size)
+        if spec.adj_npz:
+            import numpy as _np
+            adj = torch.as_tensor(_np.load(spec.adj_npz)["adj"], dtype=torch.float32)
+            if adj.shape != (spec.grid_size ** 2, spec.grid_size ** 2):
+                raise ValueError(
+                    f"adjacency shape {tuple(adj.shape)} != "
+                    f"({spec.grid_size**2}, {spec.grid_size**2})")
+        else:
+            adj = build_grid_adjacency(spec.grid_size)
         self.register_buffer("adj_raw", adj, persistent=True)
         self.register_buffer("adj_norm", normalised_adjacency(adj), persistent=True)
 

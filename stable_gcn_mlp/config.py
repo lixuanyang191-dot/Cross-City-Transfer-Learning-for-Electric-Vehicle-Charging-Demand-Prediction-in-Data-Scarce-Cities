@@ -187,6 +187,8 @@ class Config:
     # phys_lightgcn: radial decay shape (t = w1/(w1+w2)) and raw-term share
     phys_t: float = 0.1
     phys_keep: float = 1.0 / 3.0
+    # external weighted adjacency (.npz with key 'adj'); empty = uniform 4-neighbour
+    adj_npz: str = ""
     # run
     seed: int = 42
     determinism_threads: int = 1
@@ -212,6 +214,7 @@ class Config:
             cnn_channels=self.cnn_channels,
             phys_t=self.phys_t,
             phys_keep=self.phys_keep,
+            adj_npz=self.adj_npz,
         )
 
     # Fields that only decide *where/under what label* a run is stored, not what it
