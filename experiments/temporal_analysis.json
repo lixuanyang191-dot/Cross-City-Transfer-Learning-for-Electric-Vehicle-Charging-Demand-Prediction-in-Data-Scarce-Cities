@@ -1,0 +1,92 @@
+[
+ {
+  "city": "AMS",
+  "n_edges": 416,
+  "corr_mean": 0.9985167691362984,
+  "corr_min": 0.9944465048828713,
+  "scale_ratio": 1.218127792745053,
+  "scale_range": [
+   0.002373685508408983,
+   0.0028914522890291527
+  ],
+  "struct_dev_median_pct": 0.6886252089686851,
+  "struct_dev_p90_pct": 1.710596302737203,
+  "struct_dev_max_pct": 13.913218764734058,
+  "within_hour_cv_med": 0.34850711458904116,
+  "within_hour_cv_std": 0.0011371464171213107,
+  "slowest_hour": 0,
+  "fastest_hour": 16
+ },
+ {
+  "city": "JHB",
+  "n_edges": 16,
+  "corr_mean": 0.9842315959704863,
+  "corr_min": 0.9106395917790426,
+  "scale_ratio": 1.2570746518697107,
+  "scale_range": [
+   0.001891440310861179,
+   0.002377681670308154
+  ],
+  "struct_dev_median_pct": 0.8131920387756897,
+  "struct_dev_p90_pct": 2.961601412821935,
+  "struct_dev_max_pct": 11.952438041684044,
+  "within_hour_cv_med": 0.17442875773769045,
+  "within_hour_cv_std": 0.009452103230070908,
+  "slowest_hour": 0,
+  "fastest_hour": 17
+ },
+ {
+  "city": "LOA",
+  "n_edges": 218,
+  "corr_mean": 0.996835260082034,
+  "corr_min": 0.9900981144399067,
+  "scale_ratio": 1.2761389228408972,
+  "scale_range": [
+   0.0014394005941611738,
+   0.0018368751237693877
+  ],
+  "struct_dev_median_pct": 0.7941780348030392,
+  "struct_dev_p90_pct": 2.3399390409408882,
+  "struct_dev_max_pct": 14.580002662867875,
+  "within_hour_cv_med": 0.27851045521467177,
+  "within_hour_cv_std": 0.003329120927404004,
+  "slowest_hour": 0,
+  "fastest_hour": 15
+ },
+ {
+  "city": "MEL",
+  "n_edges": 72,
+  "corr_mean": 0.9985416487476483,
+  "corr_min": 0.9949676584096762,
+  "scale_ratio": 1.30128990235548,
+  "scale_range": [
+   0.0014112313719977776,
+   0.001836421134267978
+  ],
+  "struct_dev_median_pct": 0.8353321245457179,
+  "struct_dev_p90_pct": 1.929753967849579,
+  "struct_dev_max_pct": 3.8522066396226684,
+  "within_hour_cv_med": 0.29816500155876774,
+  "within_hour_cv_std": 0.004446591805118486,
+  "slowest_hour": 0,
+  "fastest_hour": 16
+ },
+ {
+  "city": "SPO",
+  "n_edges": 22,
+  "corr_mean": 0.9980989704719008,
+  "corr_min": 0.9903918630138204,
+  "scale_ratio": 1.449037207016137,
+  "scale_range": [
+   0.0025228771026985872,
+   0.0036557427905393246
+  ],
+  "struct_dev_median_pct": 0.7762116127479901,
+  "struct_dev_p90_pct": 1.8307077891488666,
+  "struct_dev_max_pct": 4.537370090409654,
+  "within_hour_cv_med": 0.28575432009602875,
+  "within_hour_cv_std": 0.002396366798365513,
+  "slowest_hour": 0,
+  "fastest_hour": 18
+ }
+]
