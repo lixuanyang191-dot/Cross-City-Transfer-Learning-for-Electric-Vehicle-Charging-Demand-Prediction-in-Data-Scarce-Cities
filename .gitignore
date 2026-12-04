@@ -7,3 +7,26 @@ outputs/
 paper_runs/
 
 experiments/logs/
+
+# ---------------------------------------------------------------------------
+# Road-network travel-time data is NOT redistributable.
+#
+# The travel times used in this work were obtained from the Baidu Maps Open
+# Platform and the TravelTime API.  Both providers' terms of service prohibit
+# storing, deriving databases from, or publicly displaying their service data
+# (Baidu: clauses 3.3.2, 3.3.4, 6.3; TravelTime: clauses 1.4, 7.2, 7.3, 14.1).
+# The following paths therefore must never be committed.  See
+# DATA_AVAILABILITY.md for how to regenerate the graph with your own credentials.
+# ---------------------------------------------------------------------------
+experiments/connectivity/
+experiments/adjacency/
+experiments/adjacency_bank/
+experiments/adjacency_knn/
+experiments/adjacency_sweep/
+experiments/adjacency_tt/
+experiments/adjacency_universal/
+experiments/*_g15_*_2026-12-02.json
+experiments/sweep_meta.json
+experiments/sample_connectivity.py
+experiments/check_coordsys.py
+experiments/coordsys_sensitivity.py
