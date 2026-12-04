@@ -25,7 +25,7 @@ experiments/adjacency_knn/
 experiments/adjacency_sweep/
 experiments/adjacency_tt/
 experiments/adjacency_universal/
-experiments/*_g15_*_2026-12-02.json
+experiments/*_g15_*2026-12-02.json
 experiments/sweep_meta.json
 experiments/sample_connectivity.py
 experiments/check_coordsys.py
