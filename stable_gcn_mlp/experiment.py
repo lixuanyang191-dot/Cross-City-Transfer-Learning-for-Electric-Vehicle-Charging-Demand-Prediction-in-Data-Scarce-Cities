@@ -197,7 +197,8 @@ def run_single(city: str, cfg: Config, run_name: Optional[str] = None) -> Dict:
     print(f"[{run_name}] {cfg.gnn_type}: {model.n_parameters()} trainable parameters", flush=True)
     model, history = train(model, train_set, cfg, val_set)
 
-    pred_z = predict_standardized(model, test_set.x)
+    pred_z = predict_standardized(model, test_set.x,
+                                  hours=np.asarray(test_set.hours_index) % 24)
     pred_raw = tgt_sc.inverse(pred_z)
     metrics = evaluate(test_set.y if not cfg.norm.target_standardize else tgt_sc.inverse(test_set.y),
                        pred_raw, active_mask=data.active_cells())

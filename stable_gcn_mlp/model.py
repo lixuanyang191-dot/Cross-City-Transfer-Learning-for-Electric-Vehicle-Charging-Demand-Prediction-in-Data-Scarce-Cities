@@ -226,6 +226,10 @@ class ModelSpec:
     # uniform 4-neighbour grid.  Everything downstream (normalisation, neighbour means)
     # is identical, so a difference between two runs isolates the adjacency itself.
     adj_npz: str = ""
+    # Path to a *time-varying* adjacency bank (.npz with key 'adj', shape (T, N, N)).
+    # When set, the neighbour mean for each sample uses the matrix indexed by that
+    # sample's hour of day.  Empty = a single fixed adjacency, i.e. the legacy behaviour.
+    adj_bank_npz: str = ""
     # phys_lightgcn: t = w1/(w1+w2) controls the radial decay shape (1/d best fit ~0.1),
     # phys_keep = w0 is the raw-term share for the smoothed channels (1/3 keeps the same
     # overall smoothing strength as the uniform recipe).
@@ -260,6 +264,18 @@ class GCNMLP(nn.Module):
             adj = build_grid_adjacency(spec.grid_size)
         self.register_buffer("adj_raw", adj, persistent=True)
         self.register_buffer("adj_norm", normalised_adjacency(adj), persistent=True)
+        if spec.adj_bank_npz:
+            import numpy as _np
+            _bank = _np.load(spec.adj_bank_npz)["adj"]
+            if _bank.ndim != 3 or _bank.shape[1] != adj.shape[0] or _bank.shape[2] != adj.shape[1]:
+                raise ValueError(
+                    f"adjacency bank must be (T, {adj.shape[0]}, {adj.shape[1]}), "
+                    f"got {tuple(_bank.shape)}")
+            self.register_buffer("adj_bank",
+                                 torch.as_tensor(_bank, dtype=torch.float32), persistent=True)
+            self.register_buffer("adj_bank_deg",
+                                 self.adj_bank.sum(dim=2, keepdim=True).clamp(min=1.0),
+                                 persistent=True)
 
         if spec.gnn_type == "lightgcn":
             self.prop = LightGCNProp()
@@ -427,8 +443,12 @@ class GCNMLP(nn.Module):
                     nn.init.zeros_(module.bias)
 
     # ----------------------------------------------------------------------------------
-    def _propagate(self, x: torch.Tensor) -> torch.Tensor:
-        """x: (N, F) -> (N, mlp_in) using only *this* sample's graph."""
+    def _propagate(self, x: torch.Tensor, hour: int | None = None) -> torch.Tensor:
+        """x: (N, F) -> (N, mlp_in) using only *this* sample's graph.
+
+        ``hour`` selects a matrix from the time-varying bank when one is loaded;
+        otherwise the single ``adj_raw`` is used and the result is unchanged.
+        """
         if self.spec.gnn_type == "mlp":
             return x
         if self.spec.gnn_type == "chanmix_lightgcn":
@@ -492,8 +512,13 @@ class GCNMLP(nn.Module):
             dev = x_dynamic - x_dynamic.mean(dim=0, keepdim=True)
             return torch.cat([mixed, x_dynamic, dev], dim=1)
         if self.spec.gnn_type == "mlp_plus_neighbour":
-            deg = self.adj_raw.sum(dim=1, keepdim=True).clamp(min=1.0)
-            return torch.cat([x, self.adj_raw @ x / deg], dim=1)
+            if hour is not None and hasattr(self, "adj_bank"):
+                A = self.adj_bank[hour]
+                deg = self.adj_bank_deg[hour]
+            else:
+                A = self.adj_raw
+                deg = self.adj_raw.sum(dim=1, keepdim=True).clamp(min=1.0)
+            return torch.cat([x, A @ x / deg], dim=1)
         if self.spec.gnn_type == "lightgcn":
             embeddings = [x]
             h = x
@@ -511,7 +536,7 @@ class GCNMLP(nn.Module):
             return torch.cat([h, x], dim=1)
         return h
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def forward(self, x: torch.Tensor, hours=None) -> torch.Tensor:
         squeeze = x.dim() == 2
         if squeeze:
             x = x.unsqueeze(0)
@@ -526,7 +551,11 @@ class GCNMLP(nn.Module):
             return out.squeeze(0) if squeeze else out
 
         # Separate graphs per sample: propagate each and restack.  (H, N, F) -> H * (N, mlp_in)
-        out = torch.stack([self._propagate(x[b]) for b in range(batch)], dim=0)
+        if hours is not None and len(hours) != batch:
+            raise ValueError(f"hours has {len(hours)} entries for a batch of {batch}")
+        out = torch.stack(
+            [self._propagate(x[b], None if hours is None else int(hours[b]))
+             for b in range(batch)], dim=0)
         out = self.mlp(out).squeeze(-1)  # (H, N)
         return out.squeeze(0) if squeeze else out
 
@@ -549,7 +578,7 @@ class GCNMLP(nn.Module):
 
     # ----------------------------------------------------------------------------------
     @torch.no_grad()
-    def predict(self, x, *, batch_hours: int = 64) -> "torch.Tensor":
+    def predict(self, x, *, hours=None, batch_hours: int = 64) -> "torch.Tensor":
         """Chunked inference: never materialises all hours at once (the original code did)."""
         was_training = self.training
         self.eval()
@@ -557,7 +586,9 @@ class GCNMLP(nn.Module):
         squeeze = x.dim() == 2
         if squeeze:
             x = x.unsqueeze(0)
-        chunks = [self.forward(x[i : i + batch_hours]) for i in range(0, x.shape[0], batch_hours)]
+        chunks = [self.forward(x[i : i + batch_hours],
+                               None if hours is None else hours[i : i + batch_hours])
+                  for i in range(0, x.shape[0], batch_hours)]
         out = torch.cat(chunks, dim=0)
         if was_training:
             self.train()

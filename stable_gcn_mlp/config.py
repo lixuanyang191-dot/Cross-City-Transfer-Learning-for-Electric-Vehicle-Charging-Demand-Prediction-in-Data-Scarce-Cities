@@ -189,6 +189,8 @@ class Config:
     phys_keep: float = 1.0 / 3.0
     # external weighted adjacency (.npz with key 'adj'); empty = uniform 4-neighbour
     adj_npz: str = ""
+    # time-varying adjacency bank (.npz key 'adj', shape (T,N,N)); empty = fixed graph
+    adj_bank_npz: str = ""
     # run
     seed: int = 42
     determinism_threads: int = 1
@@ -215,6 +217,7 @@ class Config:
             phys_t=self.phys_t,
             phys_keep=self.phys_keep,
             adj_npz=self.adj_npz,
+            adj_bank_npz=self.adj_bank_npz,
         )
 
     # Fields that only decide *where/under what label* a run is stored, not what it

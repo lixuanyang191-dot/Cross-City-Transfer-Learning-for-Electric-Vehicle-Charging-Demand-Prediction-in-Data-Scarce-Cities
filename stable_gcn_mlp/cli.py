@@ -76,6 +76,9 @@ def add_common_args(p: argparse.ArgumentParser) -> None:
                    help="how many leading channels go through the graph; the rest bypass it. "
                         "6 keeps prev_volume (the only dynamic channel) direct, which the "
                         "8-seed ablation showed is what makes propagation help instead of hurt")
+    g.add_argument("--adjacency-bank-npz", type=str, default="",
+                   help="path to a (T,N,N) adjacency bank (.npz, key 'adj'); the neighbour "
+                        "mean then uses the matrix indexed by each sample's hour of day")
     g.add_argument("--adjacency-npz", type=str, default="",
                    help="path to an (N,N) weighted adjacency (.npz, key 'adj'). "
                         "Empty = default uniform 4-neighbour grid")
@@ -184,6 +187,7 @@ def config_from_args(args: argparse.Namespace) -> Config:
         phys_t=args.phys_t,
         phys_keep=args.phys_keep,
         adj_npz=args.adjacency_npz,
+        adj_bank_npz=args.adjacency_bank_npz,
         seed=args.seed,
         determinism_threads=args.threads,
         strict_determinism=not args.no_strict_determinism,

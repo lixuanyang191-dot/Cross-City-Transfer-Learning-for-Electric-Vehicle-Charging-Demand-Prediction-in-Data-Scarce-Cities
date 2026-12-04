@@ -188,9 +188,15 @@ def train(
     n_hours = len(train_set)
     x_all = torch.from_numpy(np.ascontiguousarray(train_set.x)).to(device)
     y_all = torch.from_numpy(np.ascontiguousarray(train_set.y)).to(device)
+    # Hour of day for each training sample; only consulted when the model carries an
+    # adjacency bank, so this is inert for every other configuration.
+    hours_all = torch.as_tensor(np.asarray(train_set.hours_index) % 24,
+                                dtype=torch.long, device=device)
     if val_set is not None and len(val_set) > 0:
         x_val = torch.from_numpy(np.ascontiguousarray(val_set.x)).to(device)
         y_val = torch.from_numpy(np.ascontiguousarray(val_set.y)).to(device)
+        hours_val = torch.as_tensor(np.asarray(val_set.hours_index) % 24,
+                                    dtype=torch.long, device=device)
     else:
         x_val = y_val = None
 
@@ -230,7 +236,7 @@ def train(
             xb = x_all[idx]
             yb = y_all[idx]
             optimizer.zero_grad(set_to_none=True)
-            pred = model(xb)
+            pred = model(xb, hours=hours_all[idx])
             loss = criterion(pred, yb)
             loss.backward()
             if cfg.train.grad_clip_norm and cfg.train.grad_clip_norm > 0:
@@ -245,7 +251,7 @@ def train(
             if x_val is not None:
                 model.eval()
                 with torch.no_grad():
-                    val_loss = float(criterion(model(x_val), y_val))
+                    val_loss = float(criterion(model(x_val, hours=hours_val), y_val))
                 history.val_loss.append(val_loss)
                 score = val_loss
             else:
@@ -270,6 +276,7 @@ def train(
 
 
 @torch.no_grad()
-def predict_standardized(model: GCNMLP, x: np.ndarray, batch_hours: int = 64) -> np.ndarray:
-    out = model.predict(x, batch_hours=batch_hours)
+def predict_standardized(model: GCNMLP, x: np.ndarray, hours=None,
+                         batch_hours: int = 64) -> np.ndarray:
+    out = model.predict(x, hours=hours, batch_hours=batch_hours)
     return out.detach().cpu().numpy().astype(np.float32)
